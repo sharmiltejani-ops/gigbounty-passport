@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "GigBounty passport holder profile (raw PINs are NEVER stored in Firestore).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "pinSetupCompleted": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "pinSetupCompleted", "role", "createdAt"]
+    },
+    "GiftCard": {
+      "title": "GiftCard",
+      "description": "Administrator-assigned gift card record with encrypted code only.",
+      "type": "object",
+      "properties": {
+        "giftCardId": { "type": "string", "maxLength": 128 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "country": { "type": "string", "maxLength": 64 },
+        "currency": { "type": "string", "maxLength": 12 },
+        "amount": { "type": "number", "minimum": 0.01 },
+        "encryptedCode": { "type": "string", "maxLength": 1024 },
+        "assignedUserId": { "type": "string", "maxLength": 128 },
+        "assignedUserEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "imageUrl": { "type": "string", "maxLength": 2048 },
+        "status": { "type": "string", "enum": ["assigned", "redeemed"] },
+        "assignedAt": { "type": "string", "format": "date-time" },
+        "expiryDate": { "type": "string", "maxLength": 64 }
+      },
+      "required": [
+        "giftCardId",
+        "brand",
+        "country",
+        "currency",
+        "amount",
+        "encryptedCode",
+        "assignedUserEmail",
+        "status",
+        "assignedAt"
+      ]
+    },
+    "RedemptionRecord": {
+      "title": "RedemptionRecord",
+      "description": "Audit log of real gift card code reveals.",
+      "type": "object",
+      "properties": {
+        "redemptionId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "giftCardId": { "type": "string", "maxLength": 128 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 12 },
+        "redeemedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["revealed"] }
+      },
+      "required": ["redemptionId", "userId", "giftCardId", "redeemedAt", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Authenticated GigBounty user profile records."
+    },
+    "/giftCards/{giftCardId}": {
+      "schema": { "$ref": "#/entities/GiftCard" },
+      "description": "Encrypted gift card assignments managed strictly by administrators."
+    },
+    "/redemptionHistory/{redemptionId}": {
+      "schema": { "$ref": "#/entities/RedemptionRecord" },
+      "description": "Immutable redemption audit trail."
+    }
+  }
+}

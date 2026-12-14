@@ -1,0 +1,88 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isAuthenticated() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.email == 'sharmiltejani@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
+    // Users collection: users can read/create/update their own non-privileged profile;
+    // role escalation is strictly blocked; raw PINs are never stored in Firestore.
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasAll(['uid', 'email', 'displayName', 'pinSetupCompleted', 'role', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'displayName', 'pinSetupCompleted', 'role', 'createdAt', 'photoURL'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && (request.resource.data.role == 'user' || isAdmin());
+      allow update: if isOwner(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.role == resource.data.role;
+      allow delete: if false;
+    }
+
+    // Gift cards: only admins can create, update, or delete unclaimed gift cards.
+    // Users can only read gift cards explicitly assigned to their uid or verified email.
+    // Plaintext codes are never stored here (encryptedCode only).
+    match /giftCards/{giftCardId} {
+      allow get: if isAdmin() || (
+        isAuthenticated() && (
+          resource.data.assignedUserId == request.auth.uid ||
+          resource.data.assignedUserEmail == request.auth.token.email
+        )
+      );
+      allow list: if isAdmin() || (
+        isAuthenticated() && (
+          resource.data.assignedUserId == request.auth.uid ||
+          resource.data.assignedUserEmail == request.auth.token.email
+        )
+      );
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll([
+          'giftCardId', 'brand', 'country', 'currency', 'amount',
+          'encryptedCode', 'assignedUserEmail', 'status', 'assignedAt'
+        ])
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.status in ['assigned', 'redeemed'];
+      allow delete: if isAdmin() && resource.data.status == 'assigned';
+    }
+
+    // Redemption history: immutable audit log; users read their own records, admins read all.
+    match /redemptionHistory/{redemptionId} {
+      allow get, list: if isAdmin() || (
+        isAuthenticated() && resource.data.userId == request.auth.uid
+      );
+      allow create: if isAdmin() || (
+        isAuthenticated() && request.resource.data.userId == request.auth.uid
+      );
+      allow update, delete: if false;
+    }
+
+    // Startup connectivity probe
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}

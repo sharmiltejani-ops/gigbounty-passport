@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        try {
+          var desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+          if (desc && desc.configurable && desc.get && !desc.set) {
+            Object.defineProperty(window, 'fetch', {
+              configurable: true,
+              enumerable: desc.enumerable !== false,
+              get: desc.get,
+              set: function () {},
+            });
+          }
+        } catch (_) {}
+
+        function isExtensionError(ev) {
+          var src = (ev && (ev.filename || (ev.error && ev.error.stack) || (ev.reason && ev.reason.stack))) || '';
+          return (
+            typeof src === 'string' &&
+            (src.indexOf('chrome-extension://') !== -1 || src.indexOf('moz-extension://') !== -1)
+          );
+        }
+
+        window.addEventListener(
+          'error',
+          function (ev) {
+            if (isExtensionError(ev)) {
+              ev.preventDefault();
+              ev.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+
+        window.addEventListener(
+          'unhandledrejection',
+          function (ev) {
+            if (isExtensionError(ev)) {
+              ev.preventDefault();
+              ev.stopImmediatePropagation();
+            }
+          },
+          true
+        );
+      })();
+    </script>
+    <title>GigBounty — 3D Reward Passport (2026 Edition)</title>
+    <meta
+      name="description"
+      content="Open your GigBounty 2026 Reward Passport. Sign in with Google, protect your rewards with a 6-digit PIN, and securely reveal administrator-assigned gift card codes."
+    />
+    <meta property="og:title" content="GigBounty — 3D Reward Passport (2026 Edition)" />
+    <meta
+      property="og:description"
+      content="Open your GigBounty 2026 Reward Passport. Sign in with Google, protect your rewards with a 6-digit PIN, and securely reveal administrator-assigned gift card codes."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Permanent+Marker&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#2c704b] text-[#171717] antialiased selection:bg-[#3f57e6] selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

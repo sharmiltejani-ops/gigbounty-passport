@@ -1,0 +1,6 @@
+{
+  "name": "GigBounty — 3D Reward Passport",
+  "description": "A realistic 3D physical reward passport book for GigBounty with Google Authentication, six-digit PIN vault security, administrator-assigned gift card redemptions, and a role-protected admin dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

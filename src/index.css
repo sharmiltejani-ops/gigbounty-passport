@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Barlow Condensed", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-editorial: "Newsreader", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-marker: "Permanent Marker", cursive;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+  }
+}
+
+/* Authentic Sunlit Emerald-Sage Self-Healing Cutting Mat Surface */
+.cutting-mat-surface {
+  background-color: #2f754f;
+  background-image:
+    radial-gradient(ellipse 84% 78% at 48% 48%, rgba(72, 152, 108, 0.36) 0%, rgba(44, 112, 75, 0.22) 55%, rgba(25, 72, 47, 0.62) 100%),
+    linear-gradient(to right, rgba(226, 246, 234, 0.19) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 246, 234, 0.19) 1px, transparent 1px),
+    linear-gradient(to right, rgba(226, 246, 234, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 246, 234, 0.065) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    64px 64px,
+    64px 64px,
+    16px 16px,
+    16px 16px;
+  background-position: center center;
+}
+
+/* Tactile Speckled Paper Grain Layer (used across cream, gold, cobalt & coral passport stocks) */
+.paper-grain {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.24) 0.7px, transparent 0.7px),
+    radial-gradient(rgba(20, 20, 24, 0.055) 0.65px, transparent 0.65px);
+  background-size: 19px 19px, 27px 27px;
+  background-position: 0 0, 9px 13px;
+}
+
+/* Open Passport Page Arch & Spine Crease Shading */
+.passport-sheet-left {
+  position: relative;
+  background-image:
+    linear-gradient(
+      to left,
+      rgba(10, 14, 28, 0.26) 0%,
+      rgba(12, 18, 34, 0.12) 3.2%,
+      rgba(16, 24, 44, 0.03) 9%,
+      rgba(255, 255, 255, 0.16) 28%,
+      rgba(255, 255, 255, 0) 68%,
+      rgba(15, 20, 35, 0.07) 100%
+    ),
+    radial-gradient(rgba(255, 255, 255, 0.22) 0.7px, transparent 0.7px),
+    radial-gradient(rgba(22, 22, 26, 0.05) 0.65px, transparent 0.65px);
+  background-size: 100% 100%, 21px 21px, 29px 29px;
+  background-position: 0 0, 0 0, 11px 14px;
+}
+
+.passport-sheet-right {
+  position: relative;
+  background-image:
+    linear-gradient(
+      to right,
+      rgba(10, 14, 28, 0.28) 0%,
+      rgba(12, 18, 34, 0.13) 3.2%,
+      rgba(16, 24, 44, 0.03) 9%,
+      rgba(255, 255, 255, 0.18) 28%,
+      rgba(255, 255, 255, 0) 68%,
+      rgba(15, 20, 35, 0.08) 100%
+    ),
+    radial-gradient(rgba(255, 255, 255, 0.22) 0.7px, transparent 0.7px),
+    radial-gradient(rgba(22, 22, 26, 0.05) 0.65px, transparent 0.65px);
+  background-size: 100% 100%, 21px 21px, 29px 29px;
+  background-position: 0 0, 0 0, 11px 14px;
+}
+
+/* Crisp Royal-Indigo Outer Leather Cover Rim on Open Spread (exact wrapped passport look) */
+.wrapped-leather-rim {
+  background: linear-gradient(145deg, #253f9d 0%, #193082 52%, #112263 100%);
+  box-shadow:
+    0 28px 54px -12px rgba(6, 28, 16, 0.62),
+    0 12px 24px -6px rgba(6, 28, 16, 0.45),
+    0 2px 4px rgba(0, 0, 0, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.26),
+    inset 0 -1px 2px rgba(6, 14, 44, 0.6);
+}
+
+/* Subtle 3D Book Stage for Page Turning */
+.book-stage-3d {
+  perspective: 2400px;
+  perspective-origin: 50% 48%;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Realistic Dappled Sunlight & Tree-Leaf Gobo Shadow Overlay */
+.sunlit-leaf-gobo {
+  mix-blend-mode: multiply;
+  opacity: 0.42;
+}
+
+/* Embossed Gold Scalloped Passport Seal (Spread 4) */
+.gold-foil-seal {
+  background: radial-gradient(
+    circle at 32% 28%,
+    #fff4cc 0%,
+    #e9c76b 34%,
+    #c69a38 66%,
+    #9f7420 100%
+  );
+  box-shadow:
+    0 4px 10px rgba(32, 22, 6, 0.28),
+    inset 0 1px 2px rgba(255, 252, 232, 0.8),
+    inset 0 -2px 4px rgba(102, 72, 16, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motion-safe-only {
+    transition: none !important;
+    animation: none !important;
+  }
+}
