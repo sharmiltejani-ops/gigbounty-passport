@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  createBackCoverCanvas,
+  createFrontCoverCanvases,
+  isInsideGeometricG,
+} from '../lib/coverArtwork';
 
 interface PassportBook3DProps {
   isOpening: boolean;
@@ -42,120 +47,6 @@ function createRoundedBookShape(width: number, height: number, outerRadius: numb
   return shape;
 }
 
-/**
- * Generates high-relief tactile Voronoi-like pebble-grain leather height & albedo grain canvas
- * matching the signature textured royal-indigo pebble leather of the 2026 Wrapped Passport.
- */
-function createPebbleLeatherBase(w: number, h: number): {
-  albedoCanvas: HTMLCanvasElement;
-  bumpCanvas: HTMLCanvasElement;
-} {
-  const albedoCanvas = document.createElement('canvas');
-  albedoCanvas.width = w;
-  albedoCanvas.height = h;
-  const aCtx = albedoCanvas.getContext('2d')!;
-
-  const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = w;
-  bumpCanvas.height = h;
-  const bCtx = bumpCanvas.getContext('2d')!;
-
-  // Rich deep royal-indigo leather crevice base (exact match to Reference Images 1 & 9)
-  const baseGrad = aCtx.createLinearGradient(0, 0, w, h);
-  baseGrad.addColorStop(0, '#22357a');
-  baseGrad.addColorStop(0.5, '#1b2c69');
-  baseGrad.addColorStop(1, '#142254');
-  aCtx.fillStyle = baseGrad;
-  aCtx.fillRect(0, 0, w, h);
-
-  bCtx.fillStyle = '#2a2a2a';
-  bCtx.fillRect(0, 0, w, h);
-
-  // Tightly packed organic pebble leather cells (subtle sheen, deep stitched crevices)
-  const cell = 13;
-  const cols = Math.ceil(w / cell) + 2;
-  const rows = Math.ceil(h / cell) + 2;
-
-  let seed = 202604;
-  const rand = () => {
-    seed = (seed * 48271) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  for (let row = -1; row < rows; row++) {
-    for (let col = -1; col < cols; col++) {
-      const cx = (col + 0.14 + rand() * 0.72) * cell;
-      const cy = (row + 0.14 + rand() * 0.72) * cell;
-      const rx = cell * (0.42 + rand() * 0.24);
-      const ry = cell * (0.36 + rand() * 0.24);
-      const angle = rand() * Math.PI;
-      const tone = rand();
-
-      // Subtle dark crease outline
-      aCtx.save();
-      aCtx.translate(cx, cy);
-      aCtx.rotate(angle);
-      aCtx.beginPath();
-      aCtx.ellipse(0, 0, rx + 1.1, ry + 1.1, 0, 0, Math.PI * 2);
-      aCtx.fillStyle = 'rgba(8, 14, 38, 0.36)';
-      aCtx.fill();
-
-      // Natural velvety pebble dome (subtle contrast so it reads as real tumbled leather)
-      const domeGrad = aCtx.createRadialGradient(-rx * 0.25, -ry * 0.25, rx * 0.08, 0, 0, Math.max(rx, ry));
-      if (tone > 0.5) {
-        domeGrad.addColorStop(0, '#3e54a4');
-        domeGrad.addColorStop(0.55, '#2b3f8a');
-        domeGrad.addColorStop(1, '#1a2a64');
-      } else {
-        domeGrad.addColorStop(0, '#374c9a');
-        domeGrad.addColorStop(0.55, '#263880');
-        domeGrad.addColorStop(1, '#17255a');
-      }
-      aCtx.beginPath();
-      aCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      aCtx.fillStyle = domeGrad;
-      aCtx.fill();
-      aCtx.restore();
-
-      // Matching bump dome
-      bCtx.save();
-      bCtx.translate(cx, cy);
-      bCtx.rotate(angle);
-      const bGrad = bCtx.createRadialGradient(0, 0, 0, 0, 0, Math.max(rx, ry));
-      const peak = Math.floor(170 + tone * 75);
-      bGrad.addColorStop(0, `rgb(${peak},${peak},${peak})`);
-      bGrad.addColorStop(0.72, 'rgb(112,112,112)');
-      bGrad.addColorStop(1, 'rgb(30,30,30)');
-      bCtx.beginPath();
-      bCtx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      bCtx.fillStyle = bGrad;
-      bCtx.fill();
-      bCtx.restore();
-    }
-  }
-
-  return { albedoCanvas, bumpCanvas };
-}
-
-/**
- * Checks whether a normalized (u, v) in [0..1] x [0..1] falls inside the user's exact Geometric "G" Logo
- * (matching Purple_Gradient_Geometric_G_Logo_f73af2af.png proportions).
- */
-function isInsideGeometricG(u: number, v: number): boolean {
-  const t = 0.24; // stroke thickness of the bold geometric G
-  // Left vertical bar
-  if (u >= 0 && u <= t && v >= 0 && v <= 1) return true;
-  // Top horizontal bar
-  if (v >= 0 && v <= t && u >= 0 && u <= 1) return true;
-  // Bottom horizontal bar
-  if (v >= 1 - t && v <= 1 && u >= 0 && u <= 1) return true;
-  // Right lower vertical bar
-  if (u >= 1 - t && u <= 1 && v >= 0.44 && v <= 1) return true;
-  // Inner horizontal crossbar of G
-  if (v >= 0.44 && v <= 0.44 + t && u >= 0.47 && u <= 1) return true;
-  return false;
-}
-
 function createFrontCoverPbrMaps(
   maxAnisotropy: number,
   holderName: string,
@@ -165,274 +56,10 @@ function createFrontCoverPbrMaps(
   roughnessMap: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
 } {
-  const w = 1024;
-  const h = 1408;
+  const { albedoCanvas, foilCanvas, roughCanvas, bumpCanvas } =
+    createFrontCoverCanvases(holderName);
 
-  const { albedoCanvas: canvas, bumpCanvas } = createPebbleLeatherBase(w, h);
-  const ctx = canvas.getContext('2d')!;
-  const bCtx = bumpCanvas.getContext('2d')!;
-
-  const foilCanvas = document.createElement('canvas');
-  foilCanvas.width = w;
-  foilCanvas.height = h;
-  const fCtx = foilCanvas.getContext('2d')!;
-  fCtx.fillStyle = '#000000';
-  fCtx.fillRect(0, 0, w, h);
-
-  // Authentic bookbinding edge burnishing & subtle diagonal sunlight warmth
-  const vignette = ctx.createRadialGradient(w * 0.56, h * 0.45, w * 0.25, w * 0.52, h * 0.5, h * 0.66);
-  vignette.addColorStop(0, 'rgba(120, 155, 255, 0.08)');
-  vignette.addColorStop(0.68, 'rgba(12, 22, 62, 0.1)');
-  vignette.addColorStop(1, 'rgba(8, 15, 42, 0.42)');
-  ctx.fillStyle = vignette;
-  ctx.fillRect(0, 0, w, h);
-
-  // Left vertical pressed spine hinge groove (exact feature on Image 1!)
-  const hingeGrad = ctx.createLinearGradient(0, 0, 112, 0);
-  hingeGrad.addColorStop(0, 'rgba(10, 18, 52, 0.58)');
-  hingeGrad.addColorStop(0.45, 'rgba(18, 30, 78, 0.16)');
-  hingeGrad.addColorStop(0.64, 'rgba(130, 158, 245, 0.24)');
-  hingeGrad.addColorStop(0.74, 'rgba(6, 12, 36, 0.68)');
-  hingeGrad.addColorStop(0.84, 'rgba(120, 150, 240, 0.18)');
-  hingeGrad.addColorStop(1, 'rgba(10, 18, 52, 0)');
-  ctx.fillStyle = hingeGrad;
-  ctx.fillRect(0, 0, 112, h);
-
-  // Subtle dark recess in bump along spine hinge groove
-  bCtx.fillStyle = '#181818';
-  bCtx.fillRect(72, 0, 12, h);
-
-  // Subtle stitched perimeter border hugging the leather cover
-  ctx.save();
-  ctx.strokeStyle = 'rgba(180, 198, 245, 0.22)';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([10, 8]);
-  ctx.beginPath();
-  ctx.roundRect(96, 30, w - 126, h - 60, 44);
-  ctx.stroke();
-  ctx.restore();
-
-  // Cool Silver-Iridescent Foil Gradient (matching Image 1's silver/periwinkle foil!)
-  const foilGrad = ctx.createLinearGradient(220, 120, 840, 1120);
-  foilGrad.addColorStop(0, '#eef2ff');
-  foilGrad.addColorStop(0.35, '#cfd8f3');
-  foilGrad.addColorStop(0.65, '#e8ecfb');
-  foilGrad.addColorStop(1, '#aebcde');
-
-  const dotIridescentGrad = ctx.createLinearGradient(280, 460, 790, 980);
-  dotIridescentGrad.addColorStop(0, '#b5c2f2');
-  dotIridescentGrad.addColorStop(0.32, '#e2e9ff');
-  dotIridescentGrad.addColorStop(0.55, '#c6e5f5');
-  dotIridescentGrad.addColorStop(0.82, '#c8d2f2');
-  dotIridescentGrad.addColorStop(1, '#a9b7de');
-
-  const centerX = w * 0.535;
-
-  const stampFoilText = (
-    text: string,
-    x: number,
-    y: number,
-    font: string,
-    align: CanvasTextAlign = 'center',
-    alpha = 0.94,
-  ) => {
-    // Deep pressed deboss shadow under foil
-    ctx.save();
-    ctx.font = font;
-    ctx.textAlign = align;
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(7, 13, 38, 0.62)';
-    ctx.fillText(text, x + 1.5, y + 3);
-    // Foil face
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = foilGrad;
-    ctx.fillText(text, x, y);
-    ctx.restore();
-
-    // Foil specular mask
-    fCtx.save();
-    fCtx.font = font;
-    fCtx.textAlign = align;
-    fCtx.textBaseline = 'middle';
-    fCtx.fillStyle = '#ffffff';
-    fCtx.fillText(text, x, y);
-    fCtx.restore();
-
-    // Subtle emboss depression on bump map
-    bCtx.save();
-    bCtx.font = font;
-    bCtx.textAlign = align;
-    bCtx.textBaseline = 'middle';
-    bCtx.fillStyle = '#e8e8e8';
-    bCtx.fillText(text, x, y);
-    bCtx.restore();
-  };
-
-  // Exact Image 1 Top Header Row: Left Brand · Center Stacked Title · Right Year
-  stampFoilText(
-    'GIGBOUNTY',
-    132,
-    118,
-    '700 22px "Plus Jakarta Sans", system-ui, sans-serif',
-    'left',
-    0.88,
-  );
-  stampFoilText(
-    '2026',
-    w - 64,
-    118,
-    '600 22px "JetBrains Mono", monospace',
-    'right',
-    0.84,
-  );
-
-  // Stacked Bold Center Title: REWARD / PASSPORT
-  stampFoilText(
-    'REWARD',
-    centerX,
-    144,
-    '800 76px "Plus Jakarta Sans", system-ui, sans-serif',
-    'center',
-    0.96,
-  );
-  stampFoilText(
-    'PASSPORT',
-    centerX,
-    220,
-    '800 76px "Plus Jakarta Sans", system-ui, sans-serif',
-    'center',
-    0.96,
-  );
-
-  // Center Hero Emblem: Halftone Dot-Matrix Iridescent Silver Geometric "G" Logo!
-  // Matches the exact dotted silver metallic emblem style of Image 1, shaped as user's Geometric G!
-  const gridN = 23;
-  const emblemSize = 480;
-  const startX = centerX - emblemSize / 2;
-  const startY = 472;
-  const step = emblemSize / (gridN - 1);
-  const dotR = step * 0.37;
-
-  for (let row = 0; row < gridN; row++) {
-    for (let col = 0; col < gridN; col++) {
-      const u = col / (gridN - 1);
-      const v = row / (gridN - 1);
-      if (!isInsideGeometricG(u, v)) continue;
-
-      const px = startX + col * step;
-      const py = startY + row * step;
-
-      // Deboss dark shadow
-      ctx.beginPath();
-      ctx.arc(px + 1.5, py + 2.5, dotR, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(7, 13, 38, 0.58)';
-      ctx.fill();
-
-      // Metallic silver-iridescent dot
-      ctx.beginPath();
-      ctx.arc(px, py, dotR, 0, Math.PI * 2);
-      ctx.fillStyle = dotIridescentGrad;
-      ctx.fill();
-
-      // Crisp micro-specular highlight on top-left of each dot
-      ctx.beginPath();
-      ctx.arc(px - dotR * 0.25, py - dotR * 0.25, dotR * 0.32, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.fill();
-
-      // Foil metallic mask dot
-      fCtx.beginPath();
-      fCtx.arc(px, py, dotR, 0, Math.PI * 2);
-      fCtx.fillStyle = '#ffffff';
-      fCtx.fill();
-
-      // Bump dot
-      bCtx.beginPath();
-      bCtx.arc(px, py, dotR, 0, Math.PI * 2);
-      bCtx.fillStyle = '#f0f0f0';
-      bCtx.fill();
-    }
-  }
-
-  // Bottom Center Holder Name — large, crisp, tracked silver-foil lettering
-  const displayHolder = (holderName || 'GIGBOUNTY REWARDS')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toUpperCase()
-    .slice(0, 30);
-
-  const drawTrackedHolderName = (text: string, cx: number, cy: number) => {
-    const maxAllowedWidth = 760;
-    let fontSize = 48;
-    let tracking = 5.5;
-
-    const measureTracked = (size: number, track: number) => {
-      ctx.font = `800 ${size}px "Plus Jakarta Sans", system-ui, sans-serif`;
-      let total = 0;
-      for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        total += ctx.measureText(ch).width + (ch === ' ' ? size * 0.2 : 0);
-        if (i < text.length - 1) total += track;
-      }
-      return total;
-    };
-
-    let measured = measureTracked(fontSize, tracking);
-    while (measured > maxAllowedWidth && fontSize > 32) {
-      fontSize -= 2;
-      tracking = Math.max(2.5, tracking - 0.35);
-      measured = measureTracked(fontSize, tracking);
-    }
-
-    const fontSpec = `800 ${fontSize}px "Plus Jakarta Sans", system-ui, sans-serif`;
-    const nameFoilGrad = ctx.createLinearGradient(cx - measured / 2, cy - 28, cx + measured / 2, cy + 28);
-    nameFoilGrad.addColorStop(0, '#f4f7ff');
-    nameFoilGrad.addColorStop(0.5, '#ffffff');
-    nameFoilGrad.addColorStop(1, '#dce5fc');
-
-    const drawChars = (
-      targetCtx: CanvasRenderingContext2D,
-      fillStyle: string | CanvasGradient,
-      offsetX: number,
-      offsetY: number,
-      alpha: number,
-    ) => {
-      targetCtx.save();
-      targetCtx.font = fontSpec;
-      targetCtx.textAlign = 'left';
-      targetCtx.textBaseline = 'middle';
-      targetCtx.globalAlpha = alpha;
-      targetCtx.fillStyle = fillStyle;
-      let cursorX = cx - measured / 2 + offsetX;
-      for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        targetCtx.fillText(ch, cursorX, cy + offsetY);
-        cursorX += targetCtx.measureText(ch).width + (ch === ' ' ? fontSize * 0.2 : 0) + tracking;
-      }
-      targetCtx.restore();
-    };
-
-    // Deep crisp deboss shadow + bright readable silver-white foil face
-    drawChars(ctx, 'rgba(6, 12, 36, 0.82)', 2, 4, 1);
-    drawChars(ctx, nameFoilGrad, 0, 0, 0.98);
-    drawChars(fCtx, '#ffffff', 0, 0, 1);
-    drawChars(bCtx, '#f0f0f0', 0, 0, 1);
-  };
-
-  drawTrackedHolderName(displayHolder, centerX, h - 134);
-
-  // Roughness Map: tactile matte pebble leather (0.80) vs smooth metallic foil (0.22)
-  const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = w;
-  roughCanvas.height = h;
-  const rCtx = roughCanvas.getContext('2d')!;
-  rCtx.fillStyle = '#CCCCCC';
-  rCtx.fillRect(0, 0, w, h);
-  rCtx.globalCompositeOperation = 'difference';
-  rCtx.globalAlpha = 0.72;
-  rCtx.drawImage(foilCanvas, 0, 0);
-
-  const map = new THREE.CanvasTexture(canvas);
+  const map = new THREE.CanvasTexture(albedoCanvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = maxAnisotropy;
 
@@ -448,46 +75,8 @@ function createFrontCoverPbrMaps(
   return { map, metalnessMap, roughnessMap, bumpMap };
 }
 
-/**
- * Exact Image 9 Back Cover: Pebble-grain royal blue leather + blind-debossed Geometric G + colophon
- */
 function createBackCoverTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const w = 640;
-  const h = 880;
-  const { albedoCanvas: canvas } = createPebbleLeatherBase(w, h);
-  const ctx = canvas.getContext('2d')!;
-
-  // Right-side vertical spine crease (mirror of front cover, matching Image 9!)
-  const hingeGrad = ctx.createLinearGradient(w - 72, 0, w, 0);
-  hingeGrad.addColorStop(0, 'rgba(10, 18, 52, 0)');
-  hingeGrad.addColorStop(0.28, 'rgba(6, 12, 36, 0.65)');
-  hingeGrad.addColorStop(0.42, 'rgba(130, 158, 245, 0.2)');
-  hingeGrad.addColorStop(1, 'rgba(10, 18, 52, 0.55)');
-  ctx.fillStyle = hingeGrad;
-  ctx.fillRect(w - 72, 0, 72, h);
-
-  // Centered blind-debossed Geometric G silhouette
-  const s = 128;
-  const gx = (w - 40) / 2 - s / 2;
-  const gy = h / 2 - s / 2;
-  ctx.save();
-  ctx.translate(gx, gy);
-  ctx.fillStyle = '#111d4d';
-  ctx.beginPath();
-  ctx.rect(0, 0, s * 0.24, s);
-  ctx.rect(0, 0, s, s * 0.24);
-  ctx.rect(0, s * 0.76, s, s * 0.24);
-  ctx.rect(s * 0.76, s * 0.44, s * 0.24, s * 0.56);
-  ctx.rect(s * 0.47, s * 0.44, s * 0.53, s * 0.24);
-  ctx.fill();
-  ctx.restore();
-
-  // Bottom colophon matching "AI STUDIO BUILDER PASSPORT" in Image 9
-  ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(232, 238, 255, 0.78)';
-  ctx.font = '700 14px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('GIGBOUNTY  REWARD  PASSPORT', (w - 30) / 2, h - 62);
-
+  const canvas = createBackCoverCanvas();
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
@@ -533,6 +122,336 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, 512, 512);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Renders authentic Page 01 ("№ 01 YOUR PASSPORT") for the inside of the front cover,
+ * so hinging the 3D front cover open reveals real passport details instead of a blank card.
+ */
+function createInsidePage01Texture(
+  maxAnisotropy: number,
+  holderName: string,
+): THREE.CanvasTexture {
+  const w = 768;
+  const h = 1056;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Archival cream paper base with subtle spine shadow on the right edge
+  ctx.fillStyle = '#f3efe6';
+  ctx.fillRect(0, 0, w, h);
+  const spineGrad = ctx.createLinearGradient(w - 90, 0, w, 0);
+  spineGrad.addColorStop(0, 'rgba(18, 28, 60, 0)');
+  spineGrad.addColorStop(1, 'rgba(18, 28, 60, 0.16)');
+  ctx.fillStyle = spineGrad;
+  ctx.fillRect(w - 90, 0, 90, h);
+
+  // Top Pill Badge: № 01  YOUR PASSPORT
+  ctx.fillStyle = '#171717';
+  ctx.beginPath();
+  ctx.roundRect(64, 62, 82, 34, 17);
+  ctx.fill();
+  ctx.fillStyle = '#f5f2ea';
+  ctx.font = '700 16px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('№ 01', 105, 80);
+
+  ctx.fillStyle = '#5c5850';
+  ctx.font = '600 15px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('YOUR PASSPORT', 162, 80);
+
+  // Deep royal-indigo halftone G square stamp (top-left)
+  ctx.fillStyle = '#2d44c8';
+  ctx.beginPath();
+  ctx.roundRect(64, 134, 240, 240, 12);
+  ctx.fill();
+
+  const gGrid = 11;
+  const gPad = 36;
+  const gSpan = 240 - gPad * 2;
+  const gStep = gSpan / (gGrid - 1);
+  ctx.fillStyle = '#eef2ff';
+  for (let r = 0; r < gGrid; r++) {
+    for (let c = 0; c < gGrid; c++) {
+      if (!isInsideGeometricG(c / (gGrid - 1), r / (gGrid - 1))) continue;
+      ctx.beginPath();
+      ctx.arc(64 + gPad + c * gStep, 134 + gPad + r * gStep, gStep * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Right metadata column next to G square
+  const mx = 336;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#736d62';
+  ctx.font = '600 14px "JetBrains Mono", monospace';
+  ctx.fillText('PASSPORT EDITION', mx, 162);
+  ctx.fillStyle = '#3147d1';
+  ctx.font = '800 54px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('2026', mx, 214);
+
+  ctx.fillStyle = '#736d62';
+  ctx.font = '600 14px "JetBrains Mono", monospace';
+  ctx.fillText('PROTECTION LAYER', mx, 274);
+  ctx.fillStyle = '#171717';
+  ctx.font = '700 26px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('Google + PIN', mx, 310);
+
+  ctx.fillStyle = '#736d62';
+  ctx.font = '600 14px "JetBrains Mono", monospace';
+  ctx.fillText('HOLDER', mx, 354);
+  ctx.fillStyle = '#171717';
+  ctx.font = '700 20px "JetBrains Mono", monospace';
+  ctx.fillText((holderName || 'GIGBOUNTY REWARDS').toUpperCase().slice(0, 18), mx, 384);
+
+  // Large editorial GIGBOUNTY display wordmark
+  ctx.fillStyle = '#2d44c8';
+  ctx.font = '800 84px "Barlow Condensed", "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('GIGBOUNTY', 64, 492);
+
+  // Editorial serif body copy
+  ctx.fillStyle = '#33302b';
+  ctx.font = '400 23px "Newsreader", Georgia, serif';
+  ctx.fillText('Official GigBounty Reward Passport. Sign in and', 64, 558);
+  ctx.fillText('verify your 6-digit PIN to unseal assigned gift card', 64, 592);
+  ctx.fillText('rewards.', 64, 626);
+
+  // Bottom passport MRZ strip
+  ctx.strokeStyle = 'rgba(23, 23, 23, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(64, 886);
+  ctx.lineTo(w - 76, 886);
+  ctx.stroke();
+
+  ctx.fillStyle = '#5c5850';
+  ctx.font = '500 16px "JetBrains Mono", monospace';
+  ctx.fillText('P<GB<<GIGBOUNTY<<<<<<<<<<<REWARD<2026<<<<<<<', 64, 926);
+  ctx.fillText('GB2026<<PINVAULT<<VERIFIED<<<<<<<<<<<<<<<26', 64, 956);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+/**
+ * Renders authentic Page 02 ("WELCOME TO GIGBOUNTY" + Continue with Google + stamps + HELLO sticker)
+ * right onto the top inner leaf under the front cover so dragging the cover halfway reveals real page details!
+ */
+function createInsidePage02Texture(
+  maxAnisotropy: number,
+  holderName: string,
+): THREE.CanvasTexture {
+  const w = 768;
+  const h = 1056;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm archival cream base + left spine valley shading
+  ctx.fillStyle = '#f5f2ea';
+  ctx.fillRect(0, 0, w, h);
+  const spineGrad = ctx.createLinearGradient(0, 0, 96, 0);
+  spineGrad.addColorStop(0, 'rgba(14, 22, 48, 0.22)');
+  spineGrad.addColorStop(0.45, 'rgba(14, 22, 48, 0.06)');
+  spineGrad.addColorStop(1, 'rgba(14, 22, 48, 0)');
+  ctx.fillStyle = spineGrad;
+  ctx.fillRect(0, 0, 96, h);
+
+  // Subtle right-edge perforated GIGBOUNTY vertical punch
+  ctx.save();
+  ctx.fillStyle = 'rgba(23, 23, 23, 0.26)';
+  ctx.font = '700 18px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  const punchWord = 'GIGBOUNTY';
+  for (let i = 0; i < punchWord.length; i++) {
+    ctx.fillText(punchWord[i], w - 34, 152 + i * 34);
+  }
+  ctx.restore();
+
+  // Top brand eyebrow
+  ctx.fillStyle = '#344ad1';
+  ctx.font = '700 17px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('GIGBOUNTY REWARD PASSPORT', 86, 118);
+
+  // Stacked editorial display heading
+  ctx.fillStyle = '#171717';
+  ctx.font = '800 72px "Barlow Condensed", "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('WELCOME TO', 86, 204);
+  ctx.fillText('GIGBOUNTY', 86, 274);
+
+  // Subtitle
+  ctx.fillStyle = '#47433c';
+  ctx.font = '400 26px "Newsreader", Georgia, serif';
+  ctx.fillText('Your rewards journey starts here.', 86, 336);
+
+  // Dark Continue with Google button
+  ctx.fillStyle = '#171717';
+  ctx.beginPath();
+  ctx.roundRect(86, 404, 530, 88, 14);
+  ctx.fill();
+
+  // Crisp Google white badge + multi-color G inside button
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(116, 424, 48, 48, 8);
+  ctx.fill();
+  ctx.fillStyle = '#4285F4';
+  ctx.font = '800 30px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('G', 140, 450);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('Continue with Google', 190, 449);
+
+  // Helper copy beneath button
+  ctx.fillStyle = '#4f4a42';
+  ctx.font = '400 21px "Newsreader", Georgia, serif';
+  ctx.fillText('Authenticate with your Google account to verify your', 86, 538);
+  ctx.fillText('identity and enter your six-digit security PIN.', 86, 568);
+
+  // 4 circular passport step stamps
+  const stamps = [
+    { top: 'GOOGLE', sub: 'STEP 1' },
+    { top: '6-PIN', sub: 'STEP 2' },
+    { top: 'REDEEM', sub: 'STEP 3' },
+    { top: 'VAULT', sub: '2026' },
+  ];
+  stamps.forEach((st, idx) => {
+    const cx = 148 + idx * 136;
+    const cy = 690;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(23, 23, 23, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#5c5850';
+    ctx.textAlign = 'center';
+    ctx.font = '700 15px "JetBrains Mono", monospace';
+    ctx.fillText(st.top, cx, cy - 8);
+    ctx.font = '500 12px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#827c72';
+    ctx.fillText(st.sub, cx, cy + 14);
+    ctx.restore();
+  });
+
+  // Footer ENTRY · P.02
+  ctx.fillStyle = '#6f6a61';
+  ctx.font = '600 15px "JetBrains Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('ENTRY · P.02', 86, 932);
+
+  // Signature tilted red HELLO my name is sticker (bottom-right)
+  ctx.save();
+  ctx.translate(520, 888);
+  ctx.rotate(-0.12);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+  ctx.beginPath();
+  ctx.roundRect(-130, -76, 268, 162, 16);
+  ctx.fill();
+
+  ctx.fillStyle = '#d94848';
+  ctx.beginPath();
+  ctx.roundRect(-134, -80, 268, 162, 16);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.font = '800 28px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('HELLO', 0, -50);
+  ctx.font = 'italic 15px "Newsreader", Georgia, serif';
+  ctx.fillText('my name is', 0, -28);
+
+  ctx.fillStyle = '#fbfaf6';
+  ctx.beginPath();
+  ctx.roundRect(-118, -14, 236, 68, 8);
+  ctx.fill();
+
+  const stickerName =
+    holderName && holderName !== 'GIGBOUNTY REWARDS'
+      ? holderName.trim().split(/\s+/)[0].toUpperCase().slice(0, 12)
+      : 'MEMBER';
+  ctx.fillStyle = '#171717';
+  ctx.font = '700 32px "Permanent Marker", "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(stickerName, 0, 22);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.font = '600 11px "JetBrains Mono", monospace';
+  ctx.fillText('GIGBOUNTY · CLASS OF 2026', 0, 68);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+/**
+ * Renders authentic Page 07-08 Archive details for the inside back cover when reopening from Spread 5.
+ */
+function createBackInnerPageTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 768;
+  const h = 1056;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#f3efe6';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = '#171717';
+  ctx.beginPath();
+  ctx.roundRect(74, 72, 118, 34, 17);
+  ctx.fill();
+  ctx.fillStyle = '#f5f2ea';
+  ctx.font = '700 15px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('EXIT · 2026', 133, 90);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#171717';
+  ctx.font = '800 68px "Barlow Condensed", "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('PASSPORT', 74, 210);
+  ctx.fillText('ARCHIVE', 74, 276);
+
+  ctx.fillStyle = '#47433c';
+  ctx.font = '400 25px "Newsreader", Georgia, serif';
+  ctx.fillText('Thank you for being a part of GigBounty.', 74, 342);
+  ctx.fillText('Your verified gift card redemptions are logged here.', 74, 378);
+
+  ctx.strokeStyle = 'rgba(23, 23, 23, 0.16)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(74, 444, w - 148, 220, 14);
+  ctx.stroke();
+
+  ctx.fillStyle = '#3147d1';
+  ctx.font = '700 22px "JetBrains Mono", monospace';
+  ctx.fillText('REWARD VAULT · VERIFIED', 106, 514);
+  ctx.fillStyle = '#5c5850';
+  ctx.font = '500 18px "JetBrains Mono", monospace';
+  ctx.fillText('EDITION: 2026 GIGBOUNTY PASSPORT', 106, 566);
+  ctx.fillText('SECURITY: GOOGLE AUTH + 6-DIGIT PIN', 106, 604);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
   return tex;
 }
 
@@ -606,9 +525,9 @@ export function PassportBook3D({
     scene.environment = envTex;
     pmremGenerator.dispose();
 
-    // Overhead flat-lay studio camera matching Image 1 with full drag-to-rotate headroom
+    // Overhead flat-lay studio camera with full 180-degree cover-swing headroom (zero corner clipping)
     const camera = new THREE.PerspectiveCamera(30, width / height, 0.1, 100);
-    camera.position.set(0.08, 0.25, 9.6);
+    camera.position.set(0.08, 0.16, 12.2);
     camera.lookAt(0, 0, 0);
 
     // Balanced daylight studio lighting matching sunlit cutting-mat photography
@@ -627,8 +546,8 @@ export function PassportBook3D({
     rimLight.position.set(-4.8, 2.8, 2.2);
     scene.add(rimLight);
 
-    // Physical Passport Dimensions (matching exact aspect ratio of Image 1)
-    const bookW = 3.04;
+    // Physical Passport Dimensions (exact 1:1 single-page aspect ratio matching open passport spread)
+    const bookW = 3.28;
     const bookH = 4.18;
     const coverT = 0.068;
     const pagesT = 0.28;
@@ -638,6 +557,9 @@ export function PassportBook3D({
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const frontPbr = createFrontCoverPbrMaps(maxAniso, holderName);
     const backCoverTex = createBackCoverTexture(maxAniso);
+    const insidePage01Tex = createInsidePage01Texture(maxAniso, holderName);
+    const insidePage02Tex = createInsidePage02Texture(maxAniso, holderName);
+    const backInnerPageTex = createBackInnerPageTexture(maxAniso);
     const pageEdgeTex = createPageEdgeTexture(maxAniso);
     const shadowTex = createContactShadowTexture();
 
@@ -674,10 +596,18 @@ export function PassportBook3D({
       metalness: 0.04,
     });
 
-    const pastedownMaterial = new THREE.MeshStandardMaterial({
-      color: 0x1a2c6b,
-      roughness: 0.88,
-      metalness: 0.02,
+    const insideFrontPageMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: insidePage01Tex,
+      roughness: 0.9,
+      metalness: 0.0,
+    });
+
+    const backInsidePageMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: backInnerPageTex,
+      roughness: 0.9,
+      metalness: 0.0,
     });
 
     const paperTopMaterial = new THREE.MeshStandardMaterial({
@@ -701,7 +631,7 @@ export function PassportBook3D({
     bookRoot.add(bookPivot);
 
     // Grounded soft desk shadow directly beneath book
-    const shadowPlaneGeo = new THREE.PlaneGeometry(4.6, 5.5);
+    const shadowPlaneGeo = new THREE.PlaneGeometry(4.95, 5.5);
     const shadowPlaneMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
@@ -747,12 +677,14 @@ export function PassportBook3D({
     backArtworkPlate.position.set(bookW, 0, -coverT - 0.02);
     backHinge.add(backArtworkPlate);
 
-    const backInsideLining = new THREE.Mesh(artworkPlaneGeo, pastedownMaterial);
+    const backInsideLining = new THREE.Mesh(artworkPlaneGeo, backInsidePageMat);
     backInsideLining.position.set(0, 0, 0.018);
     backHinge.add(backInsideLining);
 
     // Inset ivory pages block
-    const pagesShape = createRoundedBookShape(bookW - 0.09, bookH - 0.12, cornerR - 0.04);
+    const pagesW = bookW - 0.09;
+    const pagesH = bookH - 0.12;
+    const pagesShape = createRoundedBookShape(pagesW, pagesH, cornerR - 0.04);
     const pagesGeo = new THREE.ExtrudeGeometry(pagesShape, {
       depth: pagesT,
       bevelEnabled: false,
@@ -778,19 +710,35 @@ export function PassportBook3D({
     spineMesh.position.set(0.01, 0, 0);
     bookPivot.add(spineMesh);
 
-    // Inner flutter paper leaf during opening animation
+    // Properly UV-mapped Page 02 plate right on top of the inner paper stack
+    const firstLeafGeo = new THREE.ShapeGeometry(pagesShape, 16);
+    const leafPos = firstLeafGeo.attributes.position;
+    const leafUv = new Float32Array(leafPos.count * 2);
+    for (let i = 0; i < leafPos.count; i++) {
+      leafUv[i * 2] = leafPos.getX(i) / pagesW;
+      leafUv[i * 2 + 1] = (leafPos.getY(i) + pagesH / 2) / pagesH;
+    }
+    firstLeafGeo.setAttribute('uv', new THREE.BufferAttribute(leafUv, 2));
+
     const firstLeafPivot = new THREE.Group();
-    firstLeafPivot.position.set(0.03, 0, pagesT / 2 + 0.005);
+    firstLeafPivot.position.set(0.025, 0, pagesT / 2 + 0.006);
     bookPivot.add(firstLeafPivot);
 
-    const firstLeafGeo = new THREE.ShapeGeometry(pagesShape, 12);
     const firstLeafMat = new THREE.MeshStandardMaterial({
-      color: 0xf4f0e7,
-      roughness: 0.88,
+      color: 0xffffff,
+      map: insidePage02Tex,
+      roughness: 0.9,
+      metalness: 0.0,
       side: THREE.DoubleSide,
     });
     const firstLeafMesh = new THREE.Mesh(firstLeafGeo, firstLeafMat);
     firstLeafPivot.add(firstLeafMesh);
+
+    // Back-side inner archive page plate (visible when opening back cover on Spread 5)
+    const backPagePlate = new THREE.Mesh(firstLeafGeo, backInsidePageMat);
+    backPagePlate.rotation.y = Math.PI;
+    backPagePlate.position.set(0.025 + pagesW, 0, -pagesT / 2 - 0.006);
+    bookPivot.add(backPagePlate);
 
     // Front Cover Hinge Group
     const frontHinge = new THREE.Group();
@@ -807,7 +755,7 @@ export function PassportBook3D({
     frontArtworkPlate.position.set(0, 0, coverT + 0.02);
     frontHinge.add(frontArtworkPlate);
 
-    const insideLining = new THREE.Mesh(artworkPlaneGeo, pastedownMaterial);
+    const insideLining = new THREE.Mesh(artworkPlaneGeo, insideFrontPageMat);
     insideLining.rotation.y = Math.PI;
     insideLining.position.set(bookW, 0, -0.02);
     frontHinge.add(insideLining);
@@ -870,7 +818,8 @@ export function PassportBook3D({
       renderDirty = false;
 
       const now = performance.now();
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      const rawDt = Math.max(0.016, (now - lastTime) / 1000);
+      const dt = Math.min(rawDt, 0.05);
       lastTime = now;
 
       const opening = isOpeningRef.current;
@@ -887,7 +836,8 @@ export function PassportBook3D({
       currentPosY += (targetPosY - currentPosY) * dampFactor;
 
       if (opening) {
-        openProgress = Math.min(1, openProgress + dt * (reducedMotion ? 6 : 2.3));
+        const openDt = isSoftwareGl ? Math.min(rawDt, 0.25) : dt;
+        openProgress = Math.min(1, openProgress + openDt * (reducedMotion ? 6 : 2.3));
       } else if (isDragging) {
         // Track cursor arrow smoothly 1:1 while user pulls the cover open
         const dragDamp = 1 - Math.exp(-18.0 * dt);
@@ -914,19 +864,19 @@ export function PassportBook3D({
         frontHinge.rotation.y = -easedOpen * Math.PI * 0.92;
         backHinge.rotation.y = 0;
         firstLeafPivot.rotation.y = -smoothLeaf * Math.PI * 0.18;
-        bookRoot.position.x = easedOpen * 1.48;
+        bookRoot.position.x = easedOpen * 1.6;
       } else {
         frontHinge.rotation.y = 0;
         backHinge.rotation.y = easedOpen * Math.PI * 0.92;
         firstLeafPivot.rotation.y = 0;
-        bookRoot.position.x = -easedOpen * 1.48;
+        bookRoot.position.x = -easedOpen * 1.6;
       }
 
       bookRoot.position.y = currentPosY;
       bookRoot.rotation.x = currentRotX;
       bookRoot.rotation.y = currentRotY;
 
-      camera.position.z = 9.6 + easedOpen * 0.4;
+      camera.position.z = 12.2 + easedOpen * 0.45;
       camera.lookAt(0, 0, 0);
 
       renderer.render(scene, camera);
@@ -1087,7 +1037,8 @@ export function PassportBook3D({
       leatherMaterial.dispose();
       frontFaceMaterial.dispose();
       backFaceMaterial.dispose();
-      pastedownMaterial.dispose();
+      insideFrontPageMat.dispose();
+      backInsidePageMat.dispose();
       paperTopMaterial.dispose();
       paperEdgeMaterial.dispose();
       firstLeafMat.dispose();
@@ -1098,6 +1049,9 @@ export function PassportBook3D({
       frontPbr.roughnessMap.dispose();
       frontPbr.bumpMap.dispose();
       backCoverTex.dispose();
+      insidePage01Tex.dispose();
+      insidePage02Tex.dispose();
+      backInnerPageTex.dispose();
       pageEdgeTex.dispose();
       shadowTex.dispose();
       envTex.dispose();
@@ -1152,7 +1106,7 @@ export function PassportBook3D({
     <div
       ref={containerRef}
       data-testid={side === 'back' ? 'passport-3d-back-canvas' : 'passport-3d-canvas'}
-      className="relative z-10 w-full max-w-[740px] h-[440px] sm:h-[520px] lg:h-[545px] mx-auto"
+      className="relative z-10 w-full max-w-[1120px] h-[560px] sm:h-[740px] lg:h-[880px] -my-12 sm:-my-[115px] lg:-my-[146px] mx-auto"
       aria-label={
         side === 'back'
           ? 'GigBounty 2026 Reward Passport Back Cover — drag right or click to reopen last page'

@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { AnimatePresence, motion } from 'motion/react';
-import { BookOpen } from 'lucide-react';
 import type {
   GiftCardPublic,
   PinStatusResponse,
@@ -12,9 +10,8 @@ import type {
 import { AdminDashboard } from './components/AdminDashboard';
 import { CuttingMatBackdrop, SunlitLeafShadowOverlay } from './components/CuttingMatBackdrop';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { GigBountyLogoImage, PeekingBookEphemera } from './components/GigBountyMark';
+import { GigBountyLogoImage } from './components/GigBountyMark';
 import { OpenPassportBook } from './components/OpenPassportBook';
-import { PassportBook3D } from './components/PassportBook3D';
 import {
   Spread1LeftPage,
   Spread1RightPage,
@@ -36,10 +33,8 @@ import {
 import {
   canAccessSpread,
   getNextAccessibleSpread,
-  resolvePostAuthSpread,
   type PassportSpread,
 } from './lib/passportNavigation';
-import { playCoverTurnSound } from './lib/pageTurnSound';
 
 function isAdminRoutePath(pathname: string): boolean {
   return pathname === '/admin' || pathname.startsWith('/admin/');
@@ -55,9 +50,6 @@ function GigBountyPassportApp() {
     const params = new URLSearchParams(window.location.search);
     return params.get('autostart') === '1' ? 1 : 0;
   });
-  const [isOpeningCover, setIsOpeningCover] = useState(false);
-  const [isReopeningBackCover, setIsReopeningBackCover] = useState(false);
-  const [coverDragProgress, setCoverDragProgress] = useState(0);
   const [flipDirection, setFlipDirection] = useState<'next' | 'prev'>('next');
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
 
@@ -148,7 +140,7 @@ function GigBountyPassportApp() {
       const pinTok = pinTokenOverride || pinSessionToken;
       if (!idTok || !pinTok) return;
 
-      setRewardsLoading(true);
+      setRewardsLoading((prev) => (giftCards.length === 0 ? true : prev));
       setRevealError(null);
       try {
         const data = await apiClient.getMyRewards(idTok, pinTok);
@@ -171,53 +163,14 @@ function GigBountyPassportApp() {
         setRewardsLoading(false);
       }
     },
-    [firebaseIdToken, firebaseUser, pinSessionToken],
+    [firebaseIdToken, firebaseUser, giftCards.length, pinSessionToken],
   );
 
-  // Open Passport Cover -> animate 3D cover opening -> reveal Spread 1 (or current gated spread)
-  const handleOpenPassport = useCallback(() => {
-    if (spread !== 0 || isOpeningCover) return;
-    setBlockedNotice(null);
-    playCoverTurnSound('open');
-    setIsOpeningCover(true);
-  }, [spread, isOpeningCover]);
-
-  const handleOpenAnimationComplete = useCallback(() => {
-    setIsOpeningCover(false);
-    setCoverDragProgress(0);
-    setFlipDirection('next');
-    const nextSpread = resolvePostAuthSpread({
-      isAuthenticated: Boolean(userProfile),
-      isPinVerified: Boolean(pinSessionToken),
-    });
-    setSpread(nextSpread);
-  }, [userProfile, pinSessionToken]);
-
-  const handleReopenFromBack = useCallback(() => {
-    if (spread !== 5 || isReopeningBackCover) return;
-    setBlockedNotice(null);
-    playCoverTurnSound('open');
-    setIsReopeningBackCover(true);
-  }, [spread, isReopeningBackCover]);
-
-  const handleBackReopenComplete = useCallback(() => {
-    setIsReopeningBackCover(false);
-    setCoverDragProgress(0);
-    setFlipDirection('prev');
-    setSpread(4);
-  }, []);
-
   const handleCloseBook = useCallback(() => {
-    if (spread !== 0) {
-      playCoverTurnSound('close');
-    }
-    setIsOpeningCover(false);
-    setIsReopeningBackCover(false);
-    setCoverDragProgress(0);
     setFlipDirection('prev');
     setBlockedNotice(null);
     setSpread(0);
-  }, [spread]);
+  }, []);
 
   const handleGoogleSignIn = useCallback(async () => {
     setAuthError(null);
@@ -428,10 +381,6 @@ function GigBountyPassportApp() {
         return;
       }
       setBlockedNotice(null);
-      if ((res.target === 0 || res.target === 5) && spread !== res.target) {
-        playCoverTurnSound('close');
-      }
-      setCoverDragProgress(0);
       setFlipDirection(direction);
       setSpread(res.target);
       if (res.target === 3 && pinSessionToken) {
@@ -440,24 +389,6 @@ function GigBountyPassportApp() {
     },
     [authGate, fetchMyRewards, pinSessionToken, spread],
   );
-
-  // Keyboard Enter/Space/Arrow on closed Front Cover (0) or Back Cover (5)
-  useEffect(() => {
-    if (viewMode !== 'passport' || (spread !== 0 && spread !== 5)) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'BUTTON' || tag === 'A') return;
-      if (spread === 0 && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight')) {
-        e.preventDefault();
-        handleOpenPassport();
-      } else if (spread === 5 && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowLeft')) {
-        e.preventDefault();
-        handleReopenFromBack();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleOpenPassport, handleReopenFromBack, spread, viewMode]);
 
   if (viewMode === 'admin') {
     return (
@@ -474,94 +405,110 @@ function GigBountyPassportApp() {
     giftCards.find((c) => c.giftCardId === selectedCardId) || giftCards[0] || null;
   const activeRevealedCard = selectedCard ? revealedMap[selectedCard.giftCardId] || null : null;
 
-  let leftPageNode: React.ReactNode = null;
-  let rightPageNode: React.ReactNode = null;
+  const renderSpreadPages = (
+    targetSpread: PassportSpread,
+  ): { left: React.ReactNode; right: React.ReactNode } => {
+    if (targetSpread === 1) {
+      return {
+        left: <Spread1LeftPage user={userProfile} />,
+        right: (
+          <Spread1RightPage
+            user={userProfile}
+            authLoading={authLoading}
+            authError={authError}
+            onGoogleSignIn={handleGoogleSignIn}
+            onContinueToPin={() => handleNavigateSpread(2)}
+            onSignOut={handleSignOut}
+          />
+        ),
+      };
+    }
+    if (targetSpread === 2) {
+      return {
+        left: (
+          <Spread2LeftPage
+            user={userProfile}
+            pinStatus={pinStatus}
+            isPinVerified={Boolean(pinSessionToken)}
+          />
+        ),
+        right: (
+          <Spread2RightPage
+            user={userProfile}
+            pinStatus={pinStatus}
+            isPinVerified={Boolean(pinSessionToken)}
+            submitting={pinSubmitting}
+            error={pinError}
+            onSetupPin={handleSetupPin}
+            onVerifyPin={handleVerifyPin}
+            onOpenRewards={() => handleNavigateSpread(3)}
+          />
+        ),
+      };
+    }
+    if (targetSpread === 3) {
+      return {
+        left: (
+          <Spread3LeftPage
+            user={userProfile}
+            giftCards={giftCards}
+            selectedCardId={selectedCard?.giftCardId || null}
+            loading={rewardsLoading}
+            onSelectCard={(id) => {
+              setSelectedCardId(id);
+              setRevealError(null);
+            }}
+            onRefresh={() => void fetchMyRewards()}
+          />
+        ),
+        right: (
+          <Spread3RightPage
+            giftCard={selectedCard}
+            revealedCard={activeRevealedCard}
+            revealing={revealing}
+            revealError={revealError}
+            onRevealCode={handleRevealCode}
+          />
+        ),
+      };
+    }
+    if (targetSpread === 4) {
+      return {
+        left: (
+          <Spread4LeftPage
+            redemptionHistory={redemptionHistory}
+            giftCardsCount={giftCards.length}
+          />
+        ),
+        right: (
+          <Spread4RightPage
+            user={userProfile}
+            onLockPin={handleLockPin}
+            onCloseBook={handleCloseBook}
+            onSignOut={handleSignOut}
+          />
+        ),
+      };
+    }
+    return { left: null, right: null };
+  };
 
-  if (spread === 1) {
-    leftPageNode = <Spread1LeftPage user={userProfile} />;
-    rightPageNode = (
-      <Spread1RightPage
-        user={userProfile}
-        authLoading={authLoading}
-        authError={authError}
-        onGoogleSignIn={handleGoogleSignIn}
-        onContinueToPin={() => handleNavigateSpread(2)}
-        onSignOut={handleSignOut}
-      />
-    );
-  } else if (spread === 2) {
-    leftPageNode = (
-      <Spread2LeftPage
-        user={userProfile}
-        pinStatus={pinStatus}
-        isPinVerified={Boolean(pinSessionToken)}
-      />
-    );
-    rightPageNode = (
-      <Spread2RightPage
-        user={userProfile}
-        pinStatus={pinStatus}
-        isPinVerified={Boolean(pinSessionToken)}
-        submitting={pinSubmitting}
-        error={pinError}
-        onSetupPin={handleSetupPin}
-        onVerifyPin={handleVerifyPin}
-        onOpenRewards={() => handleNavigateSpread(3)}
-      />
-    );
-  } else if (spread === 3) {
-    leftPageNode = (
-      <Spread3LeftPage
-        user={userProfile}
-        giftCards={giftCards}
-        selectedCardId={selectedCard?.giftCardId || null}
-        loading={rewardsLoading}
-        onSelectCard={(id) => {
-          setSelectedCardId(id);
-          setRevealError(null);
-        }}
-        onRefresh={() => void fetchMyRewards()}
-      />
-    );
-    rightPageNode = (
-      <Spread3RightPage
-        giftCard={selectedCard}
-        revealedCard={activeRevealedCard}
-        revealing={revealing}
-        revealError={revealError}
-        onRevealCode={handleRevealCode}
-      />
-    );
-  } else if (spread === 4) {
-    leftPageNode = (
-      <Spread4LeftPage
-        redemptionHistory={redemptionHistory}
-        giftCardsCount={giftCards.length}
-      />
-    );
-    rightPageNode = (
-      <Spread4RightPage
-        user={userProfile}
-        onLockPin={handleLockPin}
-        onCloseBook={handleCloseBook}
-        onSignOut={handleSignOut}
-      />
-    );
-  }
+  const activePages = renderSpreadPages(spread);
+  const prevSpreadCandidate =
+    spread > 1 && spread <= 5 ? ((spread - 1) as PassportSpread) : null;
+  const nextSpreadCandidate =
+    spread >= 0 && spread < 4 ? ((spread + 1) as PassportSpread) : null;
+  const prevPages = prevSpreadCandidate ? renderSpreadPages(prevSpreadCandidate) : null;
+  const nextPages =
+    nextSpreadCandidate && canAccessSpread(nextSpreadCandidate, authGate).allowed
+      ? renderSpreadPages(nextSpreadCandidate)
+      : null;
 
   return (
     <div
       className="relative min-h-screen w-full flex flex-col justify-between overflow-x-hidden"
       data-book-state={
-        spread === 0
-          ? isOpeningCover
-            ? 'opening'
-            : 'closed'
-          : spread === 5
-            ? isReopeningBackCover
-              ? 'reopening-back'
-              : 'back-cover'
-            : `spread-${spread}`
+        spread === 0 ? 'closed' : spread === 5 ? 'back-cover' : `spread-${spread}`
       }
     >
       <CuttingMatBackdrop />
@@ -586,115 +533,25 @@ function GigBountyPassportApp() {
         </div>
       </header>
 
-      {/* Centered 3D Physical Passport Stage */}
+      {/* Centered Single Unified 3D Physical Passport Book */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center py-2 sm:py-4">
-        <AnimatePresence mode="wait">
-          {spread === 0 ? (
-            <motion.div
-              key="closed-passport-cover"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 1.03 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-[740px] mx-auto px-4 flex flex-col items-center"
-            >
-              <div className="relative w-full flex items-center justify-center">
-                {/* Peeking vintage postcards & barcode stub behind closed cover (fades cleanly when dragging/opening) */}
-                {!isOpeningCover && (
-                  <div
-                    className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[280px] sm:w-[330px] h-[405px] sm:h-[472px] transition-opacity duration-150"
-                    style={{ opacity: Math.max(0, 1 - coverDragProgress * 4) }}
-                  >
-                    <PeekingBookEphemera mode="closed" />
-                  </div>
-                )}
-                <PassportBook3D
-                  key="front-cover-3d"
-                  side="front"
-                  isOpening={isOpeningCover}
-                  holderName={userProfile?.displayName || 'GIGBOUNTY REWARDS'}
-                  onBookClick={handleOpenPassport}
-                  onOpenAnimationComplete={handleOpenAnimationComplete}
-                  onDragProgressChange={setCoverDragProgress}
-                />
-              </div>
-
-              <div className="mt-1 sm:mt-2 flex flex-col items-center text-center relative z-20">
-                <button
-                  type="button"
-                  onClick={handleOpenPassport}
-                  disabled={isOpeningCover}
-                  className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-lg bg-[#f5f2ea] hover:bg-white active:scale-[0.98] text-[#171717] font-sans font-bold text-xs sm:text-sm tracking-[0.12em] uppercase shadow-[0_14px_28px_rgba(6,28,16,0.42)] transition-all cursor-pointer disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-                >
-                  <BookOpen className="w-4 h-4 text-[#344ad1]" />
-                  <span>{isOpeningCover ? 'OPENING PASSPORT...' : 'OPEN YOUR PASSPORT'}</span>
-                </button>
-              </div>
-            </motion.div>
-          ) : spread === 5 ? (
-            <motion.div
-              key="closed-passport-back-cover"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 1.03 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full max-w-[740px] mx-auto px-4 flex flex-col items-center"
-            >
-              <div className="relative w-full flex items-center justify-center">
-                {!isReopeningBackCover && (
-                  <div
-                    className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[280px] sm:w-[330px] h-[405px] sm:h-[472px] transition-opacity duration-150"
-                    style={{ opacity: Math.max(0, 1 - coverDragProgress * 4) }}
-                  >
-                    <PeekingBookEphemera mode="closed" />
-                  </div>
-                )}
-                <PassportBook3D
-                  key="back-cover-3d"
-                  side="back"
-                  isOpening={isReopeningBackCover}
-                  holderName={userProfile?.displayName || 'GIGBOUNTY REWARDS'}
-                  onBookClick={handleReopenFromBack}
-                  onOpenAnimationComplete={handleBackReopenComplete}
-                  onDragProgressChange={setCoverDragProgress}
-                />
-              </div>
-
-              <div className="mt-1 sm:mt-2 flex items-center justify-center gap-3 relative z-20">
-                <button
-                  type="button"
-                  onClick={handleReopenFromBack}
-                  disabled={isReopeningBackCover}
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg bg-[#f5f2ea] hover:bg-white active:scale-[0.98] text-[#171717] font-sans font-bold text-xs sm:text-sm tracking-[0.12em] uppercase shadow-[0_14px_28px_rgba(6,28,16,0.42)] transition-all cursor-pointer disabled:opacity-70"
-                >
-                  <BookOpen className="w-4 h-4 text-[#344ad1]" />
-                  <span>{isReopeningBackCover ? 'OPENING PAGES...' : 'REOPEN LAST PAGE'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCloseBook}
-                  disabled={isReopeningBackCover}
-                  className="inline-flex items-center gap-2 px-4 py-3.5 rounded-lg bg-[#163f29]/82 hover:bg-[#113220] border border-white/22 text-[#eefaf2] font-sans font-semibold text-xs tracking-[0.08em] uppercase transition-colors cursor-pointer backdrop-blur-xs"
-                >
-                  <span>Front Cover</span>
-                </button>
-              </div>
-            </motion.div>
-          ) : (
-            <OpenPassportBook
-              key="open-passport-spread"
-              spread={spread}
-              flipDirection={flipDirection}
-              authGate={authGate}
-              leftPage={leftPageNode}
-              rightPage={rightPageNode}
-              blockedNotice={blockedNotice}
-              onNavigateSpread={handleNavigateSpread}
-              onStepPage={handleStepPage}
-              onCloseBook={handleCloseBook}
-            />
-          )}
-        </AnimatePresence>
+        <OpenPassportBook
+          key="unified-passport-book"
+          spread={spread}
+          flipDirection={flipDirection}
+          authGate={authGate}
+          leftPage={activePages.left}
+          rightPage={activePages.right}
+          prevLeftPage={prevPages?.left}
+          prevRightPage={prevPages?.right}
+          nextLeftPage={nextPages?.left}
+          nextRightPage={nextPages?.right}
+          holderName={userProfile?.displayName || 'GIGBOUNTY REWARDS'}
+          blockedNotice={blockedNotice}
+          onNavigateSpread={handleNavigateSpread}
+          onStepPage={handleStepPage}
+          onCloseBook={handleCloseBook}
+        />
       </main>
 
       {/* Authentic Wrapped Corner Desk Imprint (Bottom-Left Logo + Bottom-Right URL) */}

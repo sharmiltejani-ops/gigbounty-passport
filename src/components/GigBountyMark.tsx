@@ -187,62 +187,95 @@ export function GoldFoilSeal({
  * Peeking Physical Ephemera Cards tucked behind BOTH the closed & open passport book!
  * Exact homage to the postcards, stickers, and barcode ticket stubs peeking out in Images 1-9.
  */
-export function PeekingBookEphemera({ mode = 'open' }: { mode?: 'closed' | 'open' }) {
+export function PeekingBookEphemera({
+  mode = 'open',
+  hideLeftEdge = false,
+  hideRightEdge = false,
+}: {
+  mode?: 'closed' | 'open' | 'closed-front' | 'closed-back';
+  hideLeftEdge?: boolean;
+  hideRightEdge?: boolean;
+}) {
+  const showRightHalfCards = mode !== 'closed-back' && !hideRightEdge;
+  const showLeftBackCards = mode === 'closed-back';
+
   return (
     <div className="pointer-events-none select-none" aria-hidden="true">
-      {/* Top-center-right peeking vintage postcard: "Greetings from" */}
-      <div
-        className={`hidden sm:block absolute z-0 rounded-[6px] bg-[#f7f3ea] p-[4px] shadow-[0_6px_16px_rgba(5,26,15,0.34)] border border-black/10 ${
-          mode === 'closed'
-            ? '-top-6 left-[42%] -translate-x-1/2 w-[112px] h-[54px]'
-            : '-top-6 left-[57%] -translate-x-1/2 w-[118px] h-[56px]'
-        }`}
-        style={{ transform: 'rotate(-3deg)' }}
-      >
-        <div className="w-full h-full rounded-[3px] bg-gradient-to-b from-[#5d4252] via-[#8c5a5c] to-[#d9946b] px-2 pt-1.5">
-          <span className="font-editorial text-[11px] font-medium text-[#fff6e6] tracking-tight">
-            Greetings from
-          </span>
-        </div>
-      </div>
-
-      {/* Bottom-center-right peeking cream & gold barcode reward ticket stub */}
-      <div
-        className={`hidden sm:block absolute z-0 rounded-[7px] bg-[#f4efe4] px-2.5 py-2 shadow-[0_8px_18px_rgba(5,26,15,0.36)] border border-[#c7a24e]/55 ${
-          mode === 'closed'
-            ? '-bottom-7 left-[54%] -translate-x-1/2 w-[112px] h-[56px]'
-            : '-bottom-7 left-[63%] -translate-x-1/2 w-[118px] h-[58px]'
-        }`}
-        style={{ transform: 'rotate(2.2deg)' }}
-      >
-        <div className="flex items-center justify-between font-mono text-[6.5px] tracking-[0.1em] text-[#5e523a] uppercase">
-          <span>GB-2026</span>
-          <span>VERIFIED</span>
-        </div>
+      {/* Top peeking vintage postcard: "Greetings from" */}
+      {showRightHalfCards && (
         <div
-          className="mt-1.5 h-5 w-full opacity-80"
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(to right, #23201b 0px, #23201b 1.5px, transparent 1.5px, transparent 3.2px, #23201b 3.2px, #23201b 4px, transparent 4px, transparent 6px)',
-          }}
-        />
-        <div className="mt-0.5 text-center font-mono text-[5.5px] tracking-[0.18em] text-[#6d624d]">
-          GB-2026-VERIFIED
+          className={`hidden sm:block absolute z-0 rounded-[6px] bg-[#f7f3ea] p-[4px] shadow-[0_6px_16px_rgba(5,26,15,0.34)] border border-black/10 ${
+            mode === 'closed'
+              ? '-top-6 left-[42%] -translate-x-1/2 w-[112px] h-[54px]'
+              : mode === 'closed-front'
+                ? '-top-6 left-[72%] -translate-x-1/2 w-[112px] h-[54px]'
+                : '-top-6 left-[57%] -translate-x-1/2 w-[118px] h-[56px]'
+          }`}
+          style={{ transform: 'rotate(-3deg)' }}
+        >
+          <div className="w-full h-full rounded-[3px] bg-gradient-to-b from-[#5d4252] via-[#8c5a5c] to-[#d9946b] px-2 pt-1.5">
+            <span className="font-editorial text-[11px] font-medium text-[#fff6e6] tracking-tight">
+              Greetings from
+            </span>
+          </div>
         </div>
-      </div>
+      )}
+
+      {/* Bottom peeking cream & gold barcode reward ticket stub */}
+      {showRightHalfCards && (
+        <div
+          className={`hidden sm:block absolute z-0 rounded-[7px] bg-[#f4efe4] px-2.5 py-2 shadow-[0_8px_18px_rgba(5,26,15,0.36)] border border-[#c7a24e]/55 ${
+            mode === 'closed'
+              ? '-bottom-7 left-[54%] -translate-x-1/2 w-[112px] h-[56px]'
+              : mode === 'closed-front'
+                ? '-bottom-7 left-[76%] -translate-x-1/2 w-[112px] h-[56px]'
+                : '-bottom-7 left-[63%] -translate-x-1/2 w-[118px] h-[58px]'
+          }`}
+          style={{ transform: 'rotate(2.2deg)' }}
+        >
+          <div className="flex items-center justify-between font-mono text-[6.5px] tracking-[0.1em] text-[#5e523a] uppercase">
+            <span>GB-2026</span>
+            <span>VERIFIED</span>
+          </div>
+          <div
+            className="mt-1.5 h-5 w-full opacity-80"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(to right, #23201b 0px, #23201b 1.5px, transparent 1.5px, transparent 3.2px, #23201b 3.2px, #23201b 4px, transparent 4px, transparent 6px)',
+            }}
+          />
+          <div className="mt-0.5 text-center font-mono text-[5.5px] tracking-[0.18em] text-[#6d624d]">
+            GB-2026-VERIFIED
+          </div>
+        </div>
+      )}
+
+      {/* Closed Back Cover (left half) subtle peeking cream card edges */}
+      {showLeftBackCards && (
+        <>
+          <div
+            className="hidden sm:block absolute z-0 -top-6 left-[30%] -translate-x-1/2 w-[110px] h-[52px] rounded-[6px] bg-[#f6f3eb] shadow-[0_6px_16px_rgba(5,26,15,0.3)] border border-black/10"
+            style={{ transform: 'rotate(2.5deg)' }}
+          />
+          <div
+            className="hidden sm:block absolute z-0 -bottom-7 left-[24%] -translate-x-1/2 w-[110px] h-[54px] rounded-[7px] bg-[#f4efe4] shadow-[0_8px_18px_rgba(5,26,15,0.32)] border border-black/10"
+            style={{ transform: 'rotate(-2deg)' }}
+          />
+        </>
+      )}
 
       {/* Lower-left peeking rounded cream souvenir card edge */}
-      {mode === 'open' && (
+      {(mode === 'open' || mode === 'closed-back') && !hideLeftEdge && (
         <div
           className="hidden md:block absolute z-0 bottom-[10%] -left-5 w-10 h-24 rounded-l-[10px] bg-[#efeae0] shadow-[0_6px_14px_rgba(5,26,15,0.28)] border border-black/8"
           style={{ transform: 'rotate(-5deg)' }}
         />
       )}
 
-      {/* Closed-cover right peeking red name-card corner & sticker */}
-      {mode === 'closed' && (
+      {/* Closed-front right peeking red name-card corner & sticker */}
+      {(mode === 'closed' || mode === 'closed-front') && (
         <div
-          className="hidden sm:block absolute z-0 bottom-[14%] -right-6 w-12 h-20 rounded-r-[9px] bg-[#dd5456] p-1 shadow-[0_8px_16px_rgba(5,26,15,0.34)]"
+          className="hidden sm:block absolute z-0 bottom-[14%] -right-5 w-11 h-20 rounded-r-[9px] bg-[#dd5456] p-1 shadow-[0_8px_16px_rgba(5,26,15,0.34)]"
           style={{ transform: 'rotate(7deg)' }}
         >
           <div className="w-full h-full rounded-[4px] bg-[#f8f5ee]" />
